@@ -74,6 +74,21 @@ As mentioned above, ``plotHeatmap`` has many options, including the ability to d
 
 .. image:: ../../images/test_plots/ExampleHeatmap2.png
 
+Center a diverging color map
+---------------------------
+
+Set ``--zCenter`` to map a meaningful value to the midpoint of the colormap.
+For example, center the colors at zero while displaying the range from -50
+to 150 on the colorbar.
+
+.. code:: bash
+
+   plotHeatmap -m matrix.mat.gz -out centered.png --colorMap RdBu_r \
+       --zMin -50 --zCenter 0 --zMax 150
+
+If you omit ``--zMin`` and ``--zMax``, the usual automatic limits apply.
+The center must lie strictly inside the range of every heatmap.
+
 .. tip:: **More examples** can be found in our `Gallery <https://deeptools.readthedocs.io/en/latest/content/example_gallery.html#normalized-chip-seq-signals-and-peak-regions>`_.
 
 

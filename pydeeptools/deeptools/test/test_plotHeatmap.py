@@ -3,6 +3,8 @@ import tempfile
 
 import matplotlib.pyplot as plt
 import pytest
+from matplotlib.axes import Axes
+from matplotlib.figure import Figure
 from matplotlib.testing.compare import compare_images
 
 import deeptools.plotHeatmap
@@ -164,3 +166,53 @@ def test_plotHeatmap_colors_invalid():
             deeptools.plotHeatmap.main(args)
     finally:
         cleanup(plotfile)
+
+
+@pytest.mark.parametrize("extra", [[], ["--colorMap", "RdBu", "coolwarm"]])
+def test_plotHeatmap_z_center_asymmetric(tmp_path, monkeypatch, extra):
+    """A midpoint maps to the center color and retains both endpoints."""
+    images = []
+    colorbars = []
+    imshow = Axes.imshow
+    colorbar = Figure.colorbar
+
+    def observe_image(*args, **kwargs):
+        image = imshow(*args, **kwargs)
+        images.append(image)
+        return image
+
+    def observe_colorbar(*args, **kwargs):
+        bar = colorbar(*args, **kwargs)
+        colorbars.append(bar)
+        return bar
+
+    monkeypatch.setattr(Axes, "imshow", observe_image)
+    monkeypatch.setattr(Figure, "colorbar", observe_colorbar)
+    output = tmp_path / "centered.png"
+    deeptools.plotHeatmap.main([
+        "--matrixFile", os.path.join(TEST_DATA, "computeMatrix_result1.gz"),
+        "--outFileName", str(output), "--whatToShow", "heatmap and colorbar",
+        "--zMin", "-50", "--zCenter", "0", "--zMax", "150", *extra,
+    ])
+    assert output.stat().st_size > 0
+    assert images and colorbars
+    for image in images:
+        assert image.get_clim() == (-50, 150)
+        assert image.norm(0) == 0.5
+    for bar in colorbars:
+        assert bar.get_ticks().tolist() == [-50, 0, 150]
+
+
+@pytest.mark.parametrize("center, diagnostic", [
+    ("nan", "--zCenter must be finite"),
+    ("150", "zMin < zCenter < zMax"),
+])
+def test_plotHeatmap_z_center_rejects_invalid_value(tmp_path, capsys, center, diagnostic):
+    output = tmp_path / "invalid.png"
+    with pytest.raises(SystemExit) as exc:
+        deeptools.plotHeatmap.main([
+            "--matrixFile", os.path.join(TEST_DATA, "computeMatrix_result1.gz"),
+            "--outFileName", str(output), "--zMin", "-50", "--zCenter", center, "--zMax", "150",
+        ])
+    assert diagnostic in str(exc.value) or diagnostic in capsys.readouterr().err
+    assert not output.exists()

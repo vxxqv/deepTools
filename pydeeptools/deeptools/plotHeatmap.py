@@ -40,7 +40,11 @@ def parse_arguments(args=None):
 
 
 def process_args(args=None):
-    args = parse_arguments().parse_args(args)
+    parser = parse_arguments()
+    args = parser.parse_args(args)
+
+    if args.zCenter is not None and not np.isfinite(args.zCenter):
+        parser.error('--zCenter must be finite')
 
     args.heatmapHeight = args.heatmapHeight if args.heatmapHeight > 3 and args.heatmapHeight <= 100 else 10
 
@@ -198,6 +202,20 @@ def addProfilePlot(hm, plt, fig, grids, iterNum, iterNum2, perGroup, averageType
     return ax_list
 
 
+def _centered_norms(minimums, maximums, center, columns):
+    norms = []
+    for index in range(columns):
+        low = minimums[index % len(minimums)]
+        high = maximums[index % len(maximums)]
+        if low is None or high is None or not (np.isfinite(low) and np.isfinite(high) and low < center < high):
+            sys.exit(
+                f'--zCenter {center:g} requires finite limits with zMin < zCenter < zMax '
+                f'for heatmap column {index + 1} (got {low}, {high}). Set --zMin and --zMax.'
+            )
+        norms.append(matplotlib.colors.TwoSlopeNorm(vmin=low, vcenter=center, vmax=high))
+    return norms
+
+
 def plotMatrix(hm, outFileName,
                colorMapDict=None,
                plotTitle='',
@@ -217,7 +235,8 @@ def plotMatrix(hm, outFileName,
                box_around_heatmaps=True,
                label_rotation=45.0,
                dpi=200,
-               interpolation_method='auto'):
+               interpolation_method='auto',
+               zCenter=None):
 
     if colorMapDict is None:
         colorMapDict = {'colorMap': ['binary'], 'missingDataColor': 'black', 'alpha': 1.0}
@@ -252,7 +271,7 @@ def plotMatrix(hm, outFileName,
             matrix_flatten = hm.matrix.flatten()
         # try to avoid outliers by using np.percentile
         zMax = np.percentile(matrix_flatten, 98.0)
-        if np.isnan(zMax) or zMax <= zMin[0]:
+        if np.isnan(zMax) or (zMin[0] is not None and zMax <= zMin[0]):
             zMax = [None]
         else:
             zMax = [zMax]
@@ -266,7 +285,11 @@ def plotMatrix(hm, outFileName,
     else:
         new_maxs = [float(x) for x in zMax]
         zMax = new_maxs
-    if (len(zMin) > 1) & (len(zMax) > 1):
+    centered_norms = None
+    if zCenter is not None:
+        columns = hm.matrix.get_num_groups() if perGroup else hm.matrix.get_num_samples()
+        centered_norms = _centered_norms(zMin, zMax, zCenter, columns)
+    elif (len(zMin) > 1) & (len(zMax) > 1):
         for index, value in enumerate(zMax):
             if value <= zMin[index]:
                 sys.stderr.write(f"Warnirng: In bigwig {index + 1}, the given zmin ({zMin[index]}) is larger than "
@@ -481,15 +504,18 @@ def plotMatrix(hm, outFileName,
             # the default behaviour produces images full of large highlighted dots.
             # If interpolation='nearest' is used, this has no effect
             sub_matrix['matrix'] = np.clip(sub_matrix['matrix'], zMin[zmin_idx], zMax[zmax_idx])
+            if centered_norms is None:
+                scale = {'vmin': zMin[zmin_idx], 'vmax': zMax[zmax_idx]}
+            else:
+                scale = {'norm': centered_norms[group_idx if perGroup else sample]}
             img = ax.imshow(sub_matrix['matrix'],
                             aspect='auto',
                             interpolation=interpolation_method,
                             origin='upper',
-                            vmin=zMin[zmin_idx],
-                            vmax=zMax[zmax_idx],
                             cmap=cmap[cmap_idx],
                             alpha=alpha,
-                            extent=[0, cols, rows, 0])
+                            extent=[0, cols, rows, 0],
+                            **scale)
             img.set_rasterized(True)
             # plot border at the end of the regions
             # if ordered by length
@@ -573,7 +599,8 @@ def plotMatrix(hm, outFileName,
                     else:
                         col = sample
                     ax = fig.add_subplot(grids[-1, col])
-                    tick_locator = ticker.MaxNLocator(nbins=3)
+                    tick_locator = (ticker.MaxNLocator(nbins=3) if centered_norms is None else
+                                    [img.norm.vmin, img.norm.vcenter, img.norm.vmax])
                     cbar = fig.colorbar(img, cax=ax, orientation='horizontal', ticks=tick_locator)
                     labels = cbar.ax.get_xticklabels()
                     ticks = cbar.ax.get_xticks()
@@ -598,7 +625,8 @@ def plotMatrix(hm, outFileName,
             grid_start = 0
 
         ax = fig.add_subplot(grids[grid_start:, -1])
-        fig.colorbar(img, cax=ax)
+        ticks = None if centered_norms is None else [img.norm.vmin, img.norm.vcenter, img.norm.vmax]
+        fig.colorbar(img, cax=ax, ticks=ticks)
 
     if box_around_heatmaps:
         fig.get_layout_engine().set(wspace=0.10, hspace=0.025, rect=(0.04, 0, 0.96, 0.85))
@@ -703,4 +731,5 @@ def main(args=None):
                box_around_heatmaps=args.boxAroundHeatmaps,
                label_rotation=label_rotation,
                dpi=args.dpi,
-               interpolation_method=args.interpolationMethod)
+               interpolation_method=args.interpolationMethod,
+               zCenter=args.zCenter)

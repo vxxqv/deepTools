@@ -769,6 +769,12 @@ def heatmapperOptionalArgs(mode=['heatmap', 'profile'][0]):
                                    ' to the 98th percentile of the matrix values.',
                               type=str,
                               nargs='+')
+        optional.add_argument('--zCenter',
+                              help='Map this value to the midpoint color of each heatmap. '
+                                   'The value must lie strictly between the minimum and maximum '
+                                   'for every heatmap. The endpoints can be asymmetric. '
+                                   'Use --zMin and --zMax if the automatic limits exclude the center.',
+                              type=float)
         optional.add_argument('--heatmapHeight',
                               help='Plot height in cm. The default for the heatmap '
                               'height is 28. The minimum value is '
