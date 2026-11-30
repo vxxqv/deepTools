@@ -75,7 +75,7 @@ As mentioned above, ``plotHeatmap`` has many options, including the ability to d
 .. image:: ../../images/test_plots/ExampleHeatmap2.png
 
 Center a diverging color map
----------------------------
+----------------------------
 
 Set ``--zCenter`` to map a meaningful value to the midpoint of the colormap.
 For example, center the colors at zero while displaying the range from -50
